@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=dev.shani.Phone
+Exec=/usr/bin/chrono-phone
+SystemdService=chrono-phone.service

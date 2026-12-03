@@ -1,0 +1,18 @@
+[Unit]
+Description=Phone service: the phone line, the paired phone and the watch (dev.shani.Phone)
+Documentation=https://github.com/shani8dev/chrono-services
+# The one owner of the landline, the SIP accounts, the paired phone, the modem
+# and the watch. The desktop shell, Shani Link's window and Chronoa are clients
+# of this bus name; nothing starts a second engine in its own process.
+After=graphical-session.target pipewire.service
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=dev.shani.Phone
+ExecStart=/usr/bin/chrono-phone
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,3 @@
+Drop-in *.conf files for the phone service's frontend (see phone/frontend.py).
+Packages install theirs into /usr/lib/chrono-services/phone.conf.d/; the
+administrator overrides in /etc/chrono-services/phone.conf.d/.

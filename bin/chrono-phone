@@ -1,0 +1,17 @@
+#!/usr/bin/python3
+"""Start the phone service (dev.shani.Phone) with its package on sys.path.
+
+The engines live in /usr/lib/chrono-services/phone and import each other as
+``phone.<engine>``, so the parent directory goes first on sys.path. The D-Bus
+activation file and the systemd user unit both run this one launcher.
+"""
+
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("CHRONO_SERVICES_LIB", "/usr/lib/chrono-services"))
+
+from phone.service import main  # noqa: E402
+
+if __name__ == "__main__":
+    main()
