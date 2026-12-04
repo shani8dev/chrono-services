@@ -91,6 +91,12 @@ class FakeBluez:
         self.devices = dict(DEVICES if devices is None else devices)
         self.powered = powered
         self.discovering = False
+        # the adapter's own writable properties (Alias = what others see it as)
+        self.adapter = {"Alias": GLib.Variant("s", "fake"),
+                        "Discoverable": GLib.Variant("b", False),
+                        "DiscoverableTimeout": GLib.Variant("u", 180),
+                        "Pairable": GLib.Variant("b", True),
+                        "PairableTimeout": GLib.Variant("u", 0)}
         self.agent = None               # (sender, path)
         self.calls: "list[str]" = []    # what clients asked, for assertions
         self.objects: "dict[str, dict[str, dict]]" = {}
@@ -104,7 +110,8 @@ class FakeBluez:
         return {"Address": GLib.Variant("s", "00:11:22:33:44:55"),
                 "Name": GLib.Variant("s", "fake"),
                 "Powered": GLib.Variant("b", self.powered),
-                "Discovering": GLib.Variant("b", self.discovering)}
+                "Discovering": GLib.Variant("b", self.discovering),
+                **self.adapter}
 
     def _tree(self) -> dict:
         tree = {"/org/bluez": {"org.bluez.AgentManager1": {}},
@@ -138,6 +145,8 @@ class FakeBluez:
                      "AddressType": GLib.Variant("s", atype),
                      "Name": GLib.Variant("s", name), "Alias": GLib.Variant("s", name),
                      "Paired": GLib.Variant("b", False), "Trusted": GLib.Variant("b", False),
+                     "Bonded": GLib.Variant("b", False), "Blocked": GLib.Variant("b", False),
+                     "WakeAllowed": GLib.Variant("b", False),
                      "Connected": GLib.Variant("b", False),
                      "RSSI": GLib.Variant("n", -40 - 5 * rssi),
                      "UUIDs": GLib.Variant("as", list(uuids)),
@@ -241,8 +250,17 @@ class FakeBluez:
             if target == "org.bluez.Adapter1" and name == "Powered":
                 self.powered = bool(value)
                 self._changed(HCI, target, {"Powered": GLib.Variant("b", self.powered)})
+            elif target == "org.bluez.Adapter1" and name in self.adapter:
+                # keep the property's own D-Bus type (Alias is a string)
+                self.adapter[name] = GLib.Variant(self.adapter[name].get_type_string(), value)
+                self._changed(HCI, target, {name: self.adapter[name]})
             elif path in self.objects:
-                self._set_device(path, **{name: bool(value)})
+                old = self.objects[path].get(name)
+                kind = old.get_type_string() if old is not None else ("b" if isinstance(value, bool) else "s")
+                self._set_device(path, **{name: GLib.Variant(kind, value)})
+                # BlueZ drops a device's connection the moment it is blocked
+                if name == "Blocked" and value and self.objects[path]["Connected"].unpack():
+                    self._set_device(path, Connected=False)
             invocation.return_value(None)
         elif method in ("Get", "GetAll"):
             props = self._adapter_props() if path == HCI else self.objects.get(path, {})
@@ -309,19 +327,41 @@ class FakeBluez:
             self._loop.quit()
 
 
-def main() -> int:
-    """Serve on a fresh private bus and print its address; Ctrl+C stops."""
-    test_bus = Gio.TestDBus.new(Gio.TestDBusFlags.NONE)
-    test_bus.up()
-    address = test_bus.get_bus_address()
-    FakeBluez(address).start()
+def main(argv=None) -> int:
+    """Serve on a fresh private bus and print its address; Ctrl+C stops.
+
+    --bus=ADDRESS   serve on that bus instead (a dev session's system bus)
+    --paired=A,B    start with these devices (by name) present and paired"""
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--bus", default="")
+    ap.add_argument("--paired", default="")
+    opts = ap.parse_args(argv)
+    test_bus = None
+    address = opts.bus
+    if not address:
+        test_bus = Gio.TestDBus.new(Gio.TestDBusFlags.NONE)
+        test_bus.up()
+        address = test_bus.get_bus_address()
+    fake = FakeBluez(address).start()
+    wanted = [n for n in opts.paired.split(",") if n]
+    if wanted:
+        def pre_pair() -> bool:
+            fake._discover_all()
+            for name in wanted:
+                address_of = fake.devices[name][0]
+                fake._set_device(_path(address_of), Paired=True, Bonded=True, Trusted=True)
+            return GLib.SOURCE_REMOVE
+        # on the fake's own thread, where its D-Bus objects live
+        fake._loop.get_context().invoke_full(GLib.PRIORITY_DEFAULT, pre_pair)
     print(address, flush=True)
     try:
         threading.Event().wait()
     except KeyboardInterrupt:
         pass
     finally:
-        test_bus.down()
+        if test_bus is not None:
+            test_bus.down()
     return 0
 
 
