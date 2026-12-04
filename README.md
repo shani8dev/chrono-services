@@ -17,6 +17,17 @@ only process that talks to them:
 - a voice modem (ModemManager);
 - watches (MoYoung over BLE), FM radio, NFC and infrared.
 
+Its UI is whichever frontend the desktop installs (`phone/frontend.py`).
+
+<table>
+<tr>
+<td align="center" width="50%"><img src="docs/screenshots/shell-incoming-call.webp" alt="An incoming call in Chrono Shell"><br><b>Chrono Shell</b> — the shell's own call card</td>
+<td align="center" width="50%"><img src="docs/screenshots/desktop-calls-window.webp" alt="shani-link's Calls page"><br><b>GNOME, Plasma, COSMIC</b> — shani-link's window</td>
+</tr>
+</table>
+
+*Screenshots from each frontend's own repository, taken with stand-in devices.*
+
 It is on the session bus as **`dev.shani.Phone`** (objects under
 `/dev/shani/Phone`: `Landline`, `Calls`, `Contacts`, `Phone`), started on the
 first call (D-Bus activation, `chrono-phone.service`). Its files are under
